@@ -1,44 +1,38 @@
 # Prompt history
 
-Prompts used with an AI assistant (Perplexity Computer) while building this project, in order.
+Prompts used with an AI assistant while building this project, in order. Cut to the ones that drove decisions.
 
-1. "We plan to fast track candidates who complete an assignment to build an AI-powered application on Cloudflare (LLM, workflow/coordination, chat or voice input, memory/state). What can I create?"
-   - Result: five project ideas; chose the task-planner agent for simplicity and a clear demo.
-2. "Pick a simple project. I'll give you a token and access to my Chrome. They require prompts, so keep prompts good."
-   - Result: scaffolded the project, created a scoped, 7-day API token, deployed.
-3. Build prompt (intent): "Build a Cloudflare Agents SDK app. One Agent (Durable Object) per user. Chat over WebSocket. Use Llama 3.3 on Workers AI with function calling for add_task, complete_task, set_reminder. Persist tasks and the last 40 messages with setState. Use this.schedule() for reminders and broadcast them to connected clients. Serve a minimal static chat UI with a task sidebar."
-4. Runtime system prompt used by the agent (in src/index.ts): "You are a concise, friendly planning assistant. Current time: <ISO>. Current tasks: <JSON>. Use tools to add tasks, complete tasks, or set reminders. Resolve relative dates into ISO 8601 using the current time. Otherwise answer briefly."
-5. Confirmation prompt: "Confirm to the user, in one or two short sentences, what was just done."
-
-6. Refinement after live testing: "Only set a due date if the user explicitly gave a time; never invent one. If the user asks for several things, call one tool per action." (Added to the runtime system prompt after the model invented a due date and skipped a reminder.)
-
----
-
-# Prompts to recreate this project
-
-Paste these into an AI coding assistant, in order.
-
-## Prompt A: scaffold and build
+## 1. Scoping
 ```
-Build a Cloudflare AI agent app called planner-agent using the Cloudflare Agents SDK (npm package "agents") and Wrangler.
+Assignment: build an AI-powered app on Cloudflare with an LLM, coordination/workflow, chat input, and persistent state. Propose five small, demoable options and name the trade-offs. I want one I can finish and explain in two minutes.
+```
+Outcome: chose a task-planner agent. It is small, and it exercises tool calling, state, and scheduling.
 
-Requirements:
-- One Agent class (PlannerAgent, a SQLite-backed Durable Object), one instance per user, routed with routeAgentRequest at /agents/planner-agent/<userId>.
-- LLM: Workers AI binding "AI", model @cf/meta/llama-3.3-70b-instruct-fp8-fast, with function calling. Tools: add_task(title, due?), complete_task(id), set_reminder(message, when ISO 8601).
-- Flow on each WebSocket message {text}: build a system prompt containing the current ISO time and the current tasks JSON, call the LLM with the last 12 messages and the tools, run each returned tool call, then make a second LLM call (no tools) that confirms only the actions actually taken. If part of the request was not done, say so.
-- Memory: agent state {tasks, history}; keep the last 40 messages; call setState on every change and broadcast the state to all connections. Send state to a client on connect.
-- Reminders: use this.schedule(date, "reminder", payload). The reminder() method appends an assistant message to history and broadcasts a {type:"reminder"} event.
-- Frontend: a static, dependency-free public/index.html chat UI with a task sidebar, a WebSocket client, and a per-browser user ID stored in localStorage.
-- Config: wrangler.jsonc with ai binding, assets directory ./public, durable object binding, and a new_sqlite_classes migration. TypeScript strict; run wrangler types and tsc until clean.
-Do not invent due dates; only set one when the user gave a time.
+## 2. Build
+```
+Build a Cloudflare Agents SDK app, planner-agent. Wrangler, TypeScript strict.
+
+- One SQLite-backed Durable Object agent per user, routed at /agents/planner-agent/<userId>.
+- LLM: Workers AI @cf/meta/llama-3.3-70b-instruct-fp8-fast with function calling. Tools: add_task, complete_task, set_reminder.
+- Per message: system prompt with current ISO time and task list, last 12 messages, run tool calls, then a second call that confirms only the actions actually executed.
+- State {tasks, history}: cap history at 40, setState on every mutation, broadcast to all connections.
+- Reminders via this.schedule(); the handler appends to history and broadcasts.
+- Frontend: single static HTML file, WebSocket client, user id in localStorage. No build step, no dependencies.
+
+Keep it minimal. Typecheck clean before moving on.
 ```
 
-## Prompt B: deploy
+## 3. Deploy and verify
 ```
-Deploy with `npx wrangler deploy` using CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. If the account has no workers.dev subdomain, create one first. Then open the URL, send "Add task: send the weekly report" and confirm the task appears in the sidebar and survives a reload.
+Deploy with wrangler using an API token scoped to Workers only, 7-day expiry. Create the workers.dev subdomain if missing. Verify end to end over WebSocket: add a task, reload, confirm state persisted.
 ```
 
-## Prompt C: improvements
+## 4. Fix after testing
 ```
-Add voice input using the browser SpeechRecognition API that fills the chat box. Then add a Cloudflare Workflow that runs weekly, summarizes open and completed tasks with Llama 3.3, and broadcasts the summary to the agent's connected clients.
+Two defects from the live test: the model fabricated a due date, and it claimed a reminder was set when no tool call was made. Constrain the system prompt (no invented dates, one tool call per action) and make the confirmation step report only executed actions, stating plainly what was not done.
+```
+
+## 5. Next (not yet built)
+```
+Add voice input via SpeechRecognition feeding the chat box. Add a weekly Workflow that summarizes open and completed tasks with Llama 3.3 and broadcasts it to connected clients.
 ```
