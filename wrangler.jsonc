@@ -1,0 +1,10 @@
+{
+  "name": "planner-agent",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "ai": { "binding": "AI" },
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "PlannerAgent", "class_name": "PlannerAgent" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlannerAgent"] }]
+}

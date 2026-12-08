@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planner Agent</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#222;display:flex;height:100vh}
+#chat{flex:2;display:flex;flex-direction:column;border-right:1px solid #ddd}
+#side{flex:1;padding:16px;overflow:auto;background:#fff}
+#log{flex:1;overflow:auto;padding:16px}
+.m{margin:8px 0;padding:10px 12px;border-radius:10px;max-width:80%}
+.u{background:#f38020;color:#fff;margin-left:auto}.a{background:#fff;border:1px solid #ddd}.r{background:#fff3cd}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid #ddd;background:#fff}
+input{flex:1;padding:10px;border:1px solid #ccc;border-radius:8px}button{padding:10px 16px;border:0;border-radius:8px;background:#f38020;color:#fff;cursor:pointer}
+li{margin:6px 0}.done{text-decoration:line-through;color:#888}small{color:#888}
+</style></head><body>
+<div id="chat"><div id="log"></div>
+<form id="f"><input id="i" placeholder='Try: "Remind me in 2 minutes to stretch" or "Add task: send report by Friday 3pm"' autocomplete="off"><button>Send</button></form></div>
+<div id="side"><h3>Tasks</h3><ul id="t"></ul><small>State is stored per user in a Durable Object and survives refresh.</small></div>
+<script>
+let uid=localStorage.uid||(localStorage.uid=crypto.randomUUID().slice(0,8));
+const ws=new WebSocket(`${location.protocol==="https:"?"wss":"ws"}://${location.host}/agents/planner-agent/${uid}`);
+const log=document.getElementById("log"),t=document.getElementById("t");
+const add=(c,x)=>{const d=document.createElement("div");d.className="m "+c;d.textContent=x;log.append(d);log.scrollTop=1e9};
+let loaded=false;
+ws.onmessage=e=>{const m=JSON.parse(e.data);
+ if(m.type==="state"){if(!loaded){loaded=true;m.state.history.forEach(h=>add(h.role==="user"?"u":"a",h.content))}
+  t.innerHTML=m.state.tasks.map(k=>`<li class="${k.done?"done":""}">${k.title} <small>${k.due||""} · ${k.id}</small></li>`).join("")}
+ else if(m.type==="reply")add("a",m.text);
+ else if(m.type==="reminder")add("r","Reminder: "+m.text)};
+f.onsubmit=e=>{e.preventDefault();if(!i.value.trim())return;add("u",i.value);ws.send(JSON.stringify({text:i.value}));i.value=""};
+</script></body></html>
